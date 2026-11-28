@@ -586,6 +586,9 @@ nav button.on::after{content:"";position:absolute;top:-9px;left:50%;width:18px;h
 .thprev{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:14px;margin:10px 0 4px}
 .thcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column}
 .thcard span{color:var(--muted);font-size:13px}
+/* 🟠 Strava */
+.stvbtn{background:#fc4c02;color:#fff}
+.stvcard .btns{margin-top:0}
 /* 🔥 reacties op posts */
 .reacts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .react{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:99px;padding:5px 10px;font-size:16px;line-height:1;cursor:pointer;font-family:inherit}
@@ -1743,14 +1746,16 @@ $('cdSave').onclick=()=>{const{km,sec}=cdRead(),err=$('cdErr');
   const before=earned();S.cardio.push({id:uid(),type,name,date,km,sec});
   setTimeout(()=>{try{frSyncWo().catch(()=>{})}catch(e){}},0); // laatste workouts op je profiel bijwerken
   // geplande cardiotaak van die dag afvinken, of er een aanmaken (telt mee voor je cardiodoel)
-  const mins=Math.max(1,Math.round(sec/60));
-  let t=S.tasks.find(x=>x.cat==='cardio'&&x.date===date&&!x.done&&x.sub===type)||S.tasks.find(x=>x.cat==='cardio'&&x.date===date&&!x.done);
-  if(!t){const n=new Date(),from=pad(n.getHours())+':'+pad(Math.floor(n.getMinutes()/15)*15);t={id:uid(),title:name,cat:'cardio',sub:type==='Ander'?'Ander':type,date,time:from,end:fromMin(toMin(from)+mins),dur:mins,done:false};S.tasks.push(t)}
-  t.done=true;t.dur=mins;if(t.time)t.end=fromMin(toMin(t.time)+mins);
+  cardioTask(type,name,date,sec);
   const got=earned()-before;save();closeCardio();render();
   toast(CTYPE[type].e+' '+fmtKm(type==='Zwemmen'?km*1000:km)+' '+CTYPE[type].unit+' in '+fmtDur(sec)+' · '+p.txt+' · '+coinTxt(got));
   const pr=best!==null&&(p.higher?p.v>best:p.v<best),far=longest!==null&&km>longest;
   if(pr||far)setTimeout(()=>toast(pr?'🏆 Nieuw record: snelste '+type.toLowerCase()+' ooit!':'🏆 Nieuw record: verste afstand!'),2200)};
+// geplande cardiotaak van die dag afvinken, of er een aanmaken (telt mee voor je cardiodoel)
+function cardioTask(type,name,date,sec,at){const mins=Math.max(1,Math.round(sec/60));
+  let t=S.tasks.find(x=>x.cat==='cardio'&&x.date===date&&!x.done&&x.sub===type)||S.tasks.find(x=>x.cat==='cardio'&&x.date===date&&!x.done);
+  if(!t){const n=at||new Date(),from=pad(n.getHours())+':'+pad(Math.floor(n.getMinutes()/15)*15);t={id:uid(),title:name,cat:'cardio',sub:type==='Ander'?'Ander':type,date,time:from,end:fromMin(toMin(from)+mins),dur:mins,done:false};S.tasks.push(t)}
+  t.done=true;t.dur=mins;if(t.time)t.end=fromMin(toMin(t.time)+mins);return t}
 function cardioListHTML(){const L=(S.cardio||[]).slice().sort((a,b)=>a.date<b.date?1:-1).slice(0,6);
   return '<h2>🏃 Cardio</h2><button class="btn ghost" data-act="cardio" style="margin-bottom:10px">+ Cardio-workout loggen</button>'
     +(L.length?'<div class="card" style="padding:4px 14px">'+L.map(c=>{const d=parse(c.date);return '<div class="hist"><div><b>'+CTYPE[c.type].e+' '+esc(c.name)+'</b><div class="sub" style="font-size:12px">'+DN[d.getDay()]+' '+d.getDate()+' '+MN[d.getMonth()]+' · '+fmtKm(c.type==='Zwemmen'?c.km*1000:c.km)+' '+CTYPE[c.type].unit+' in '+fmtDur(c.sec)+'</div></div><div style="text-align:right"><b style="font-size:14px">'+paceOf(c.type,c.km,c.sec).txt+'</b><div><button class="linkbtn" data-act="rmcardio" data-id="'+c.id+'" style="font-size:12px;color:var(--muted)">verwijderen</button></div></div></div>'}).join('')+'</div>':'<div class="empty" style="padding:10px">Nog geen cardio gelogd.</div>')}
@@ -2721,7 +2726,7 @@ function localRecentWo(){const r=(v,m)=>Math.max(0,Math.min(m,Math.round(v)));
 function myRecentWo(){const r=(v,m)=>Math.max(0,Math.min(m,Math.round(v)));
   const gym=(S.workouts||[]).map(w=>({id:String(w.id).slice(0,30),at:new Date(w.end||w.start||parse(w.date)).toISOString(),kind:'gym',title:String(w.type).slice(0,40),
     mins:r(((w.end||0)-(w.start||0))/60000,1440),info:Object.assign({ex:w.ex.slice(0,15).map(e=>({n:e.n.slice(0,40),s:e.sets.slice(0,12).map(s=>s.w?[s.kg,s.reps,1]:[s.kg,s.reps])}))},woExtra(w))}));
-  const cd=(S.cardio||[]).map(c=>({id:String(c.id).slice(0,30),at:new Date(parse(c.date).getTime()+12*3600000).toISOString(),kind:'cardio',title:String(c.name||c.type).slice(0,40),
+  const cd=(S.cardio||[]).filter(c=>c.src!=='strava').map(c=>({id:String(c.id).slice(0,30),at:new Date(parse(c.date).getTime()+12*3600000).toISOString(),kind:'cardio',title:String(c.name||c.type).slice(0,40),
     mins:r(c.sec/60,1440),info:{type:c.type,km:c.km,sec:c.sec}}));
   return gym.concat(cd).sort((a,b)=>a.at<b.at?1:-1).slice(0,5).map(x=>Object.assign({user_id:auth.uid},x))}
 // uitleg en foto van een workout (de foto staat in Supabase Storage, hier alleen de plek)
@@ -2787,6 +2792,7 @@ function renderAccount(){const el=$('accWrap');if(!el)return;
   if(!auth||!auth.uid){el.innerHTML='<div class="card"><b>Je bent niet ingelogd</b><div class="sub" style="margin:6px 0 12px;font-size:14px">Met een account staan je gegevens veilig online, zie je je vrienden en kun je posten in de feed.</div>'
     +'<button class="btn" data-acc="login">Inloggen of account maken</button></div>';return}
   if(!fr.profile){el.innerHTML='<div class="card"><div class="empty">Laden…</div></div>';frLoad().then(()=>{if(setGroup==='account')renderAccount()}).catch(e=>{accErr=e.message;renderAccount()});return}
+  if(!stv.loaded&&!stv.asked){stv.asked=1;stravaStatus()} // Strava-status één keer ophalen
   const busy=accBusy?' disabled':'';
   el.innerHTML=msg
     +'<div class="card"><label class="l" for="accNick">Gebruikersnaam <span style="font-weight:400">(zien je vrienden)</span></label>'
@@ -2796,8 +2802,10 @@ function renderAccount(){const el=$('accWrap');if(!el)return;
     +'<div class="accrow"><span>Gegevens</span><b>'+(cloudReady()?'☁️ Opgeslagen in je account':'☁️ Koppelen…')+'</b></div></div>'
     +'<div class="card"><label class="l" for="accPw">Nieuw wachtwoord <span style="font-weight:400">(minstens 6 tekens)</span></label>'
     +'<input class="field" id="accPw" type="password" autocomplete="new-password"><button class="btn ghost" data-acc="pw"'+busy+'>Wachtwoord wijzigen</button></div>'
+    +stravaCard()
     +'<button class="btn danger" data-acc="logout">Uitloggen</button>'}
 $('accWrap').addEventListener('click',async e=>{const b=e.target.closest('[data-acc]');if(!b||b.disabled)return;const a=b.dataset.acc;accMsg=accErr='';
+  if(a.startsWith('stv-')){stravaAction(a,b);return}
   if(a==='login'){show('friends');return}
   if(a==='logout'){armed(b,'Tik nogmaals om uit te loggen',()=>{frLogout().then(()=>{renderAccount();renderSettings();toast('Uitgelogd')})});return}
   accBusy=true;renderAccount();
@@ -2808,6 +2816,61 @@ $('accWrap').addEventListener('click',async e=>{const b=e.target.closest('[data-
       await sb('/auth/v1/user',{method:'PUT',body:{password:pw}});accMsg='✅ Je wachtwoord is gewijzigd'}}
   catch(err){accErr=err.message}accBusy=false;renderAccount()});
 
+/* ===== 🟠 Strava: je loop-, fiets- en zwemsessies komen vanzelf binnen als cardio =====
+   De geheime sleutel en je Strava-toegang staan alleen op de server (Edge Function "strava").
+   Strava-workouts zie alleen jij (regels van Strava): ze gaan niet naar je profiel of de feed. */
+const stv={loaded:false,linked:false,name:'',busy:false,err:'',syncAt:0};
+const stravaCall=(action,extra)=>sb('/functions/v1/strava',{method:'POST',body:Object.assign({action},extra||{})});
+const STV_TYPE=s=>/^(Run|TrailRun|VirtualRun)$/.test(s)?'Lopen':/Ride$|^Velomobile$|^Handcycle$/.test(s)?'Fietsen':s==='Swim'?'Zwemmen':'Ander';
+function stravaCard(){const last=S.strava&&S.strava.last;
+  let h='<div class="card stvcard"><div class="row between"><b>🟠 Strava</b>'+(stv.linked?'<span class="chip">✅ Gekoppeld</span>':'')+'</div>';
+  if(stv.err)h+='<div class="frmsg err" style="margin-top:8px">⚠️ '+esc(stv.err)+'</div>';
+  if(!stv.loaded)return h+'<div class="sub" style="margin-top:6px">Laden…</div></div>';
+  if(!stv.linked)return h+'<div class="sub" style="margin:6px 0 12px;font-size:14px">Koppel Strava en je loop-, fiets- en zwemsessies komen <b>vanzelf</b> in LOCKED als cardio (met munten, badges en grafieken). Gymsets blijf je hier zelf loggen.</div>'
+    +'<button class="btn stvbtn" data-acc="stv-connect"'+(stv.busy?' disabled':'')+'>'+(stv.busy?'Even geduld…':'Koppel met Strava')+'</button></div>';
+  return h+'<div class="accrow"><span>Account</span><b>'+esc(stv.name||'Strava')+'</b></div>'
+    +'<div class="accrow"><span>Laatst opgehaald</span><b>'+(last?timeAgo(last):'nog niet')+'</b></div>'
+    +'<div class="sub" style="font-size:12px;margin:6px 0 10px">Nieuwe sessies komen binnen als je LOCKED opent. Strava-workouts zie alleen jij.</div>'
+    +'<div class="btns"><button class="btn ghost" data-acc="stv-off">Ontkoppelen</button><button class="btn" data-acc="stv-sync"'+(stv.busy?' disabled':'')+'>'+(stv.busy?'Ophalen…':'↻ Nu ophalen')+'</button></div></div>'}
+async function stravaStatus(){if(!auth||!auth.uid)return;
+  try{const r=await stravaCall('status');stv.linked=!!r.linked;stv.name=r.name||'';stv.err=''}catch(e){stv.err=e.message}
+  stv.loaded=true;if(stv.linked&&!(S.strava&&S.strava.on)){S.strava=Object.assign({after:Math.floor(Date.now()/1000)-7*86400},S.strava||{},{on:1});save()}
+  if(!stv.linked&&S.strava&&S.strava.on){S.strava.on=0;save()}
+  if(setGroup==='account')renderAccount()}
+// nieuwe Strava-sessies ophalen en als cardio toevoegen
+async function stravaSync(manual){if(!auth||!auth.uid||stv.busy)return;if(!manual&&!(S.strava&&S.strava.on))return;
+  stv.busy=true;stv.err='';if(setGroup==='account')renderAccount();let added=0,coinsGot=0;
+  try{S.strava=S.strava||{};const after=S.strava.after||Math.floor(Date.now()/1000)-7*86400;
+    const r=await stravaCall('sync',{after});stv.loaded=true;stv.linked=!!r.linked;if(r.name)stv.name=r.name;
+    if(!r.linked){S.strava.on=0;save();if(manual)stv.err='Strava is niet (meer) gekoppeld'}
+    else{const before=earned();let maxAt=after;S.cardio=S.cardio||[];S.del=S.del||{};
+      for(const a of (r.items||[]).sort((x,y)=>x.at-y.at)){maxAt=Math.max(maxAt,a.at);
+        const id='st'+a.id;if(!(a.m>0)||!(a.sec>0)||S.cardio.some(c=>c.id===id)||S.del['cardio:'+id])continue; // geen afstand (bv. krachttraining), al binnen of door jou verwijderd
+        const type=STV_TYPE(a.sport),date=a.start.slice(0,10),name=a.name||type,st=a.start.slice(11,16).split(':');
+        if(!/^\d{4}-\d\d-\d\d$/.test(date))continue;
+        S.cardio.push({id,type,name,date,km:a.m/1000,sec:a.sec,src:'strava'});
+        const at=new Date();at.setHours(+st[0]||12,+st[1]||0);cardioTask(type,name,date,a.sec,at);added++}
+      S.strava.after=maxAt;S.strava.on=1;S.strava.last=new Date().toISOString();coinsGot=earned()-before;save();render()}}
+  catch(e){stv.err=e.message}
+  stv.busy=false;stv.syncAt=Date.now();if(setGroup==='account')renderAccount();
+  if(added)toast('🟠 '+added+' sessie'+(added===1?'':'s')+' uit Strava toegevoegd'+(coinsGot>0?' · +'+coinsGot+' 🪙':''));
+  else if(manual&&!stv.err)toast('🟠 Geen nieuwe sessies op Strava')}
+async function stravaAction(a,b){
+  if(a==='stv-connect'){stv.busy=true;renderAccount();
+    try{const r=await stravaCall('start');location.href=r.url;return}catch(e){stv.err=e.message}stv.busy=false;renderAccount();return}
+  if(a==='stv-sync'){stravaSync(true);return}
+  if(a==='stv-off'){armed(b,'Tik nogmaals om te ontkoppelen',async()=>{try{await stravaCall('disconnect');stv.linked=false;S.strava=Object.assign(S.strava||{},{on:0});save();toast('Strava ontkoppeld')}catch(e){stv.err=e.message}renderAccount()})}}
+// terug van Strava (de server stuurt je naar LOCKED met ?strava=...)
+(function(){const q=new URLSearchParams(location.search).get('strava');if(!q)return;
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  const M={ok:'🟠 Strava is gekoppeld! Je sessies komen nu binnen.',geannuleerd:'Strava koppelen geannuleerd','geen-toestemming':'⚠️ Geef LOCKED toestemming om je activiteiten te lezen',verlopen:'⚠️ Te lang gewacht, probeer opnieuw te koppelen',fout:'⚠️ Koppelen met Strava mislukt, probeer opnieuw'};
+  setTimeout(()=>toast(M[q]||M.fout),600);
+  if(q==='ok')setTimeout(()=>{stravaStatus().then(()=>stravaSync(true))},800)})();
+// bij het openen van de app (en als je terugkomt): nieuwe sessies ophalen, hoogstens om de 10 minuten
+// (eerst vragen of je gekoppeld bent: zo werkt het ook als je het koppelen op een ander toestel of in Safari deed)
+const stravaAuto=()=>{if(!auth||!auth.uid||stv.busy)return;stv.syncAt=Date.now();stravaStatus().then(()=>{if(stv.linked)stravaSync(false)})};
+setTimeout(stravaAuto,2500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-stv.syncAt>600000)stravaAuto()});
 // 🎨 Thema: achtergrond- en knopkleur (wordt in je account bewaard, dus op al je toestellen)
 const THEME_BG=[['','Auto',null],['black','Zwart','#000000'],['midnight','Midnight','#08080b'],['graphite','Grafiet','#1a1b20'],['slate','Leisteen','#111827'],
   ['navy','Marine','#0b1028'],['ocean','Oceaan','#06141f'],['teal','Lagune','#031a1a'],['forest','Bos','#07140d'],['grape','Druif','#140b22'],
@@ -2836,6 +2899,7 @@ $('themeWrap').addEventListener('input',e=>{if(e.target.id!=='thFel')return;S.th
 $('themeWrap').addEventListener('change',e=>{if(e.target.id==='thFel')save()});
 // 🚀 Updates-log: bij elke upload komt hier bovenaan een nieuw blok bij
 const UPDATES=[
+  {d:'2026-11-28',t:'Strava',l:['🟠 Koppel Strava (Instellingen → Account): je loop-, fiets- en zwemsessies komen vanzelf binnen als cardio, met munten, badges en grafieken','🔒 Strava-workouts zie alleen jij']},
   {d:'2026-11-26',t:'Instellingen en thema',l:['⚙️ Nieuwe instellingen: ronde knop naast Feed met Account, Meldingen, Workouts, Thema en Updates','🎨 Thema: kies zelf je achtergrond- en knopkleur (20 + 20 kleuren)','🎚️ Schuifregelaar "Hoe fel" voor je achtergrondkleur','👤 Gebruikersnaam en wachtwoord wijzigen in Account','📝 Notities per oefening tijdens je training, die komen volgende keer terug','🖤 Nieuwe look: LOCKED Midnight','🏋️ Gewicht van vorige keer altijd zichtbaar bij een nieuwe training','🚀 Deze Updates-lijst','🪙 Eerlijke munten: sporten levert 1 keer per dag munten op, en wat je uit- en weer afvinkt levert geen munten meer op','💪 Volume per spiergroep bij Vooruitgang: sets en kg per spier, deze en vorige week','🔥 Reageer op posts in de feed met 🔥 💪 👏 😮 ❤️']},
   {d:'2026-11-25',t:'Account, feed en foto\'s',l:['📸 Nieuwe Feed-tab: zie de trainingen van je vrienden met foto en tekst','📷 Na een training post je een foto en uitleg','☁️ Je gegevens staan in je account: zelfde planning op elk toestel','🔀 Gegevens worden samengevoegd, niets gaat meer verloren','👤 Je eigen profiel met je laatste 5 workouts en planning','🏋️ Laatste 5 workouts (met sets) op het Training-scherm']},
   {d:'2026-11-23',t:'Aquarium en vrienden',l:['🐟 Kies zelf welke vissen in je aquarium zwemmen (max 10)','💰 Dubbele vis = helft van je munten terug','💎 Collecties voor brons, goud en diamant','🔒 Mythische LOCKED-vis (0,01% kans), ook met mutaties','🎯 Progressiedoel per oefening: popup als je zwaarder moet','💪 Recline curl bij de standaardoefeningen','📅 Planning van vrienden bekijken (deze en volgende week)','🏅 119 badges in 17 categorieën, in- en uitklappen met + en −']},
