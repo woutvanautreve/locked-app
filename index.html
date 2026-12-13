@@ -736,6 +736,7 @@ nav button.on::after{content:"";position:absolute;top:-9px;left:50%;width:18px;h
   <div class="setlist">
    <button class="setrow2" data-g="account"><i style="--sc:#60a5fa">👤</i><span><b>Account</b><small id="setAccSub">Gebruikersnaam, e-mail, wachtwoord</small></span><em>›</em></button>
    <button class="setrow2" data-g="notif"><i style="--sc:#f472b6">🔔</i><span><b>Meldingen</b><small>Pushmeldingen en iPhone-timer</small></span><em>›</em></button>
+   <button class="setrow2" data-g="smartschool"><i style="--sc:#3b82f6">🏫</i><span><b>Smartschool</b><small id="setSsSub">Toetsen en taken automatisch binnenhalen</small></span><em>›</em></button>
    <button class="setrow2" data-g="workouts"><i style="--sc:#ff8a4c">🏋️</i><span><b>Workouts</b><small>Rusttijd en opwarmsets</small></span><em>›</em></button>
    <button class="setrow2" data-g="theme"><i style="--sc:#c6f432">🎨</i><span><b>Thema</b><small>Achtergrond- en knopkleur</small></span><em>›</em></button>
    <button class="setrow2" data-g="updates"><i style="--sc:#22d3ee">🚀</i><span><b>Updates</b><small id="setUpdSub">Wat er nieuw is in LOCKED</small></span><em>›</em></button>
@@ -772,6 +773,13 @@ nav button.on::after{content:"";position:absolute;top:-9px;left:50%;width:18px;h
     <div class="sub" style="font-size:13px;line-height:1.4">Je opwarmset krijgt automatisch <b>de helft van het gewicht van je eerste gewone set</b>, en je hoeft er <b>geen herhalingen</b> voor in te vullen.</div>
   </div>
   <div class="sub" style="font-size:13px;margin-top:14px">Je workouts en oefeningen zelf pas je aan bij <b>Sporten → Training</b>.</div>
+ </div>
+
+ <!-- 🏫 Smartschool -->
+ <div class="sgroup" data-g="smartschool" hidden>
+  <button class="linkbtn" data-act="setback" style="margin-top:6px">‹ Instellingen</button>
+  <h1>🏫 Smartschool</h1>
+  <div id="ssWrap"></div>
  </div>
 
  <!-- 🎨 Thema -->
@@ -1027,7 +1035,7 @@ function levelName(l){return l>=20?'Legende':l>=12?'Machine':l>=7?'Planner Pro':
 
 /* ---------- render ---------- */
 function taskHTML(t,showDate,grip){
-  const meta=[t.time?t.time+'–'+(t.end||fromMin(toMin(t.time)+t.dur)):null,fmtMin(t.dur),t.kind==='toets'?'📝 Toets':CAT[t.cat]];if(showDate){const d=parse(t.date);meta.unshift(DN[d.getDay()]+' '+d.getDate()+' '+MN[d.getMonth()])}
+  const meta=[t.due?'tegen '+t.due:t.time?t.time+'–'+(t.end||fromMin(toMin(t.time)+t.dur)):null,t.dur?fmtMin(t.dur):null,t.kind==='toets'?'📝 Toets':t.kind==='taak'?'📌 Taak':CAT[t.cat],t.ss?'🏫':null];if(showDate){const d=parse(t.date);meta.unshift(DN[d.getDay()]+' '+d.getDate()+' '+MN[d.getMonth()])}
   return '<div class="task c-'+t.cat+(t.done?' done':'')+'" data-id="'+t.id+'"><button class="chk" data-act="toggle" aria-label="Afvinken"></button><button class="body" data-act="edit"><div class="t">'+esc(t.title)+'</div><div class="m">'+meta.filter(Boolean).join(' · ')+'</div></button>'+(grip?'<span class="grip" data-act="move" aria-label="Verslepen naar andere dag">⠿</span>':'')+'</div>'
 }
 function renderToday(){
@@ -1050,7 +1058,7 @@ function renderToday(){
     :sNow?'<div class="schoolcard">🏫 <b>School</b> '+sNow.from+'–'+sNow.to+(mNow>=toMin(sNow.from)&&mNow<toMin(sNow.to)?' · <b>nu op school</b>':mNow>=toMin(sNow.to)?' · gedaan voor vandaag ✅':'')+'</div>':'';
   $('examBox').innerHTML=ex.length?'<h2>📝 Komende toetsen</h2><div class="card" style="padding:6px 14px">'+ex.map(t=>{
     const n=Math.round((parse(t.date)-parse(today()))/864e5),d=parse(t.date);
-    const prep=S.tasks.filter(x=>x.cat==='studie'&&x.kind!=='toets'&&x.sub&&x.sub===t.sub&&x.date>=today()&&x.date<=t.date).length;
+    const prep=S.tasks.filter(x=>x.cat==='studie'&&x.kind!=='toets'&&x.kind!=='taak'&&x.sub&&x.sub===t.sub&&x.date>=today()&&x.date<=t.date).length;
     return '<div class="exam" data-id="'+t.id+'"><div class="cd'+(n<=2?' soon':'')+'">'+(n===0?'<b>!</b><span>vandaag</span>':n===1?'<b>1</b><span>morgen</span>':'<b>'+n+'</b><span>dagen</span>')+'</div>'
       +'<div style="flex:1;min-width:0"><div class="t">'+esc(t.title)+'</div><div class="sub" style="font-size:13px">'+DNL[d.getDay()]+' '+d.getDate()+' '+MN[d.getMonth()]+(t.time?' · '+t.time:'')+'</div>'
       +'<div class="sub" style="font-size:12px;margin-top:2px">'+(prep?'📖 '+prep+' studieblok'+(prep>1?'ken':'')+' gepland':'⚠️ Nog geen studieblok gepland')+'</div></div>'
@@ -1274,7 +1282,7 @@ $('weekGoals').addEventListener('click',e=>{const b=e.target.closest('[data-act]
 // Neemt de taken van vorige week over op dezelfde weekdagen (alleen dagen vanaf vandaag, geen dubbele)
 function copyLastWeek(){
   const prev=ymd(addDays(weekStart,-7)),prevEnd=ymd(addDays(weekStart,-1));let n=0,skip=0;
-  for(const t of S.tasks.filter(t=>t.date>=prev&&t.date<=prevEnd&&t.kind!=='toets')){
+  for(const t of S.tasks.filter(t=>t.date>=prev&&t.date<=prevEnd&&t.kind!=='toets'&&!t.ss)){
     const date=ymd(addDays(parse(t.date),7));if(date<today())continue;
     if(S.tasks.some(x=>x.date===date&&x.title===t.title&&x.time===t.time))continue;
     if(planRule(t.cat,t.kind,date,t.time,t.end||(t.time?fromMin(toMin(t.time)+t.dur):''))){skip++;continue}
@@ -1398,7 +1406,7 @@ $('tSave').onclick=()=>{
   const date=$('tDate').value||today(),time=sFrom,end=sTo,dur=toMin(sTo)-toMin(sFrom),s=SUBS[cat]?sub:null;
   const err=planRule(cat,k,date,time,end);if(err){toast('⛔ '+err);openPick('from');return}
   let skipped=0;
-  if(editing)Object.assign(editing,{title,cat,sub:s,kind:k,date,time,end,dur});
+  if(editing)Object.assign(editing,{title,cat,sub:s,kind:k,date,time,end,dur,due:null});
   else{const n=$('tRep').checked?4:1;for(let i=0;i<n;i++){const dd=ymd(addDays(parse(date),7*i));
     if(i&&planRule(cat,k,dd,time,end)){skipped++;continue} // herhaling valt bv. in een vakantie
     S.tasks.push({id:uid(),title,cat,sub:s,kind:k,date:dd,time,end,dur,done:false})}}
@@ -2595,7 +2603,7 @@ function scheduleSync(){if(!auth||!fr.profile)return;clearTimeout(syncT);syncT=s
 
 /* ===== je gegevens in je account (zelfde planning, trainingen en vissen op elk toestel) ===== */
 // dingen die bij één toestel horen, gaan niet mee naar je account
-const DEVICE_KEYS=['timer','workout','restEnd','restTotal','restNext','pushOn','pushIds','pushKey','iosTimer','iosAuto','seenIosHelp','cloudUid','cloudAt','cloudHash','bOpen','bShow'];
+const DEVICE_KEYS=['ssUrl','ssAt','ssInfo','timer','workout','restEnd','restTotal','restNext','pushOn','pushIds','pushKey','iosTimer','iosAuto','seenIosHelp','cloudUid','cloudAt','cloudHash','bOpen','bShow'];
 function syncData(s){const d={};for(const k in s)if(!DEVICE_KEYS.includes(k))d[k]=s[k];return d}
 // vaste volgorde van de sleutels, zodat dezelfde gegevens altijd dezelfde vingerafdruk geven
 const stable=v=>Array.isArray(v)?'['+v.map(stable).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}':JSON.stringify(v);
@@ -2766,6 +2774,97 @@ function woCard(w){const d=new Date(w.at),when=DN[d.getDay()]+' '+d.getDate()+' 
     +(i.note?'<div class="wonote">💬 '+esc(i.note)+'</div>':'')
     +ex.map(e=>'<div class="woex"><span>'+esc(e.n)+'</span><span>'+e.s.map(s=>(s[2]?'🔥':'')+fmtKg(s[0])+(s[1]?'×'+s[1]:' kg')).join(', ')+'</span></div>'+(e.nt?'<div class="woexnote">📝 '+esc(e.nt)+'</div>':'')).join('')
     +(w.own?'<button class="linkbtn wophbtn" data-act="wophoto" data-id="'+esc(String(w.id))+'">📸 '+(i.photo||i.note?'Foto of uitleg aanpassen':'Foto en uitleg toevoegen')+'</button>':'')+'</div>'}
+/* ===== 🏫 Smartschool: toetsen en taken uit de deellink van je planner ===== */
+// De link ("Planner delen buiten Smartschool") blijft op dit toestel (DEVICE_KEYS): hij werkt als een wachtwoord.
+// Supabase-functie "smartschool" haalt hem op, want Smartschool laat de app hem niet rechtstreeks lezen.
+const SS_RE=/^https:\/\/[a-z0-9-]+\.smartschool\.be\/planner\/sync\/ics\/[A-Za-z0-9_-]{8,80}\/[A-Za-z0-9_-]{8,80}\/?$/;
+const ssClean=u=>String(u||'').trim().replace(/^webcals?:\/\//i,'https://');
+const SS_SUB={Wiskunde:/\bwisk/,Nederlands:/\bned(erlands)?\b/,Frans:/\bfran?s/,Engels:/\beng(els)?\b/,Geschiedenis:/\bgesch/,Biologie:/\bbio/,Chemie:/\bchem/,Fysica:/\bfysic|\bfys\b/,Godsdienst:/\bgodsd|\brooms|\bzedenleer/,Duits:/\bduits/,Esthetica:/\besthet/};
+const SS_TOETS=/\b(toets|test|examen|overhoring|herhalingstoets|proefwerk|evaluatie|dictee|repetitie)/,SS_TAAK=/\b(taak|taken|opdracht|huiswerk|deadline|indienen|inleveren|verslag|paper|presentatie|spreekbeurt)/;
+function ssAgo(ms){const m=Math.round((Date.now()-ms)/60000);if(m<1)return 'net nu';if(m<60)return m+' min geleden';if(m<24*60)return Math.round(m/60)+' u geleden';const d=new Date(ms);return d.getDate()+' '+MN[d.getMonth()]}
+function ssHash(t){let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)}
+function icsParse(txt){const ev=[];let cur=null;
+  for(const line of String(txt).replace(/\r?\n[ \t]/g,'').split(/\r?\n/)){
+    if(line==='BEGIN:VEVENT'){cur={};continue}if(line==='END:VEVENT'){if(cur)ev.push(cur);cur=null;continue}
+    if(!cur)continue;const i=line.indexOf(':');if(i<1)continue;const name=line.slice(0,i),key=name.split(';')[0].toUpperCase();
+    if(!(key in cur))cur[key]={v:line.slice(i+1),p:name.toUpperCase()}}
+  return ev}
+const icsTxt=f=>f?f.v.replace(/\\n/gi,'\n').replace(/\\([,;\\])/g,'$1').trim():'';
+function icsDate(f){if(!f)return null;const v=f.v.trim();let m=v.match(/^(\d{4})(\d\d)(\d\d)$/);
+  if(m)return{date:m[1]+'-'+m[2]+'-'+m[3],time:null};
+  m=v.match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)\d\d(Z?)$/);if(!m)return null;
+  if(m[6]){const d=new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]));return{date:ymd(d),time:pad(d.getHours())+':'+pad(d.getMinutes())}}
+  return{date:m[1]+'-'+m[2]+'-'+m[3],time:m[4]+':'+m[5]}} // met TZID (Brussel) of zonder: zoals het er staat
+// Eén gebeurtenis uit de agenda omzetten naar een LOCKED-taak (of null = overslaan, bv. een gewone les)
+function ssItem(e){const sum=icsTxt(e.SUMMARY),cat=icsTxt(e.CATEGORIES),desc=icsTxt(e.DESCRIPTION);
+  const labels=desc.split('\n').filter(l=>l.trim().length<=30).join(' '); // korte regels = labels zoals "Toets" of "Taak"
+  const head=(sum+' '+cat+' '+labels).toLowerCase(),all=(head+' '+desc+' '+icsTxt(e.LOCATION)).toLowerCase();
+  const kind=SS_TOETS.test(head)?'toets':SS_TAAK.test(head)?'taak':null;
+  const st=icsDate(e.DTSTART);if(!st)return{skip:sum||'(zonder titel)'};
+  if(!kind)return{skip:sum||'(zonder titel)',date:st.date};
+  let sub='Ander';for(const k in SS_SUB)if(all.includes(k.toLowerCase())||SS_SUB[k].test(all)){sub=k;break}
+  let title=(sum||(kind==='toets'?'Toets':'Taak')).replace(/\s+/g,' ').slice(0,80);
+  if(kind==='toets'&&!SS_TOETS.test(title.toLowerCase()))title='Toets '+(sub!=='Ander'&&!title.toLowerCase().includes(sub.toLowerCase())?sub+': ':'')+title;
+  const id='ss'+ssHash((S.ssSalt||'')+(icsTxt(e.UID)||sum+e.DTSTART.v)); // ssSalt verandert bij ontkoppelen: opnieuw koppelen = verse items
+  const t={id,title,cat:'studie',sub,kind,date:st.date,time:null,end:null,dur:0,due:null,ss:1};
+  if(st.time){const en=icsDate(e.DTEND);
+    if(kind==='toets'&&en&&en.time&&en.date===st.date&&toMin(en.time)>toMin(st.time)){t.time=st.time;t.end=en.time;t.dur=toMin(en.time)-toMin(st.time)}
+    else if(kind==='toets'){t.time=st.time;t.end=fromMin(toMin(st.time)+50);t.dur=50}
+    else t.due=st.time}
+  return t}
+// Alles verwerken: nieuwe toevoegen, bestaande bijwerken (afgevinkt blijft afgevinkt), geschrapte toetsen weghalen
+function ssApply(txt){const from=ymd(addDays(new Date(),-14)),to=ymd(addDays(new Date(),180)),seen=new Set(),skipped=[];let toets=0,taak=0;
+  for(const e of icsParse(txt)){const t=ssItem(e);if(!t)continue;
+    if(t.skip){if(!t.date||(t.date>=today()&&t.date<=to))skipped.push(t.skip);continue}
+    if(t.date<from||t.date>to)continue;seen.add(t.id);if(t.kind==='toets')toets++;else taak++;
+    if(S.del&&S.del['tasks:'+t.id])continue; // zelf verwijderd: niet terugzetten
+    const old=S.tasks.find(x=>x.id===t.id);
+    if(old){if(!old.done)Object.assign(old,t)}else S.tasks.push(Object.assign(t,{done:false}))}
+  const gone=S.tasks.filter(x=>x.ss&&!x.done&&x.date>=today()&&!seen.has(x.id));
+  for(const x of gone)markDel('tasks:'+x.id);
+  if(gone.length)S.tasks=S.tasks.filter(x=>!gone.includes(x));
+  return{toets,taak,gone:gone.length,skip:skipped.length,skipped:[...new Set(skipped)].slice(0,15)}}
+let ssBusy=false,ssTry=0;
+async function ssSync(force){if(!S.ssUrl||ssBusy)return;
+  if(!force&&(Date.now()-(S.ssAt||0)<30*60000||Date.now()-ssTry<5*60000))return;
+  ssBusy=true;ssTry=Date.now();if(setGroup==='smartschool')renderSs();
+  try{const r=await fetch(SB_URL+'/functions/v1/smartschool',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY},body:JSON.stringify({url:S.ssUrl})});
+    const txt=await r.text();
+    if(!r.ok)throw new Error(r.status===404?'Smartschool kent deze link niet (meer). Maak een nieuwe deellink en plak die hier.':r.status===401?'De Smartschool-functie staat nog niet goed (JWT-controle uitzetten).':(txt||'Fout '+r.status).slice(0,140));
+    const before=S.tasks.filter(x=>x.ss).length;
+    S.ssInfo=ssApply(txt);S.ssAt=Date.now();save();render();
+    if(force){const n=S.tasks.filter(x=>x.ss).length-before;toast('🏫 Bijgewerkt'+(n>0?': '+n+' nieuw':''))}
+  }catch(e){S.ssInfo=Object.assign({},S.ssInfo||{},{err:e.message==='Failed to fetch'?'Geen verbinding met de Smartschool-functie.':e.message,errAt:Date.now()});save();if(force)toast('⚠️ Bijwerken lukte niet')}
+  finally{ssBusy=false;if(setGroup==='smartschool')renderSs();if(view==='settings')renderSettings()}}
+function renderSs(){const el=$('ssWrap');if(!el)return;const I=S.ssInfo||{};
+  if(!S.ssUrl){el.innerHTML='<div class="sub" style="line-height:1.45;margin-bottom:12px">Koppel je Smartschool-planner. Dan komen <b>toetsen</b> 📝 en <b>taken</b> 📌 die je leerkrachten inplannen <b>vanzelf</b> in je LOCKED-planning, en ze schuiven mee als een toets verplaatst wordt.</div>'
+    +'<h2>Zo doe je het</h2><div class="card" style="line-height:1.5;font-size:14px">'
+    +'<b>1.</b> Open Smartschool (op je laptop gaat het het makkelijkst) en ga naar je <b>Planner</b>.<br>'
+    +'<b>2.</b> Zoek de knop om je planner te <b>delen buiten Smartschool</b> (bij het tandwieltje, "Delen" of "Exporteren").<br>'
+    +'<b>3.</b> Kopieer de link die je krijgt en plak hem hieronder.</div>'
+    +'<div class="card"><label class="l" for="ssIn">Je Smartschool-plannerlink</label><input class="field" id="ssIn" placeholder="https://jouwschool.smartschool.be/planner/…" autocomplete="off" autocapitalize="off" spellcheck="false">'
+    +(I.linkErr?'<div class="frmsg err">⚠️ '+esc(I.linkErr)+'</div>':'')
+    +'<button class="btn" data-ss="link" style="margin-top:8px">Koppelen</button>'
+    +'<div class="sub" style="font-size:12px;margin-top:8px;line-height:1.4">🔒 Deze link werkt als een wachtwoord: deel hem met niemand. LOCKED bewaart hem alleen op dit toestel en heeft je Smartschool-wachtwoord niet nodig.</div></div>';return}
+  const up=S.tasks.filter(t=>t.ss&&!t.done&&t.date>=today()).sort((a,b)=>(a.date+(a.time||a.due||''))<(b.date+(b.time||b.due||''))?-1:1);
+  el.innerHTML='<div class="card"><div class="row between"><b>✅ Gekoppeld</b><span class="sub" style="font-size:13px">'+(ssBusy?'Bezig…':S.ssAt?'bijgewerkt '+ssAgo(S.ssAt):'nog niet bijgewerkt')+'</span></div>'
+    +(S.ssAt?'<div class="sub" style="font-size:14px;margin-top:6px">📝 '+(I.toets||0)+' toets'+(I.toets===1?'':'en')+' en 📌 '+(I.taak||0)+' ta'+(I.taak===1?'ak':'ken')+' gevonden'+(I.gone?' · '+I.gone+' geschrapt':'')+'</div>':'')
+    +(I.err&&(!S.ssAt||I.errAt>S.ssAt)?'<div class="frmsg err">⚠️ '+esc(I.err)+'</div>':'')
+    +'<div class="btns" style="margin-top:10px"><button class="btn" data-ss="sync"'+(ssBusy?' disabled':'')+'>Nu bijwerken</button><button class="btn ghost" data-ss="unlink">Ontkoppelen</button></div>'
+    +'<div class="sub" style="font-size:12px;margin-top:8px;line-height:1.4">LOCKED werkt dit vanzelf bij als je de app opent (hoogstens om het halfuur). Wat je afvinkt blijft afgevinkt.</div></div>'
+    +'<h2>Komt eraan uit Smartschool</h2>'+(up.length?'<div style="pointer-events:none">'+up.slice(0,12).map(t=>taskHTML(t,true)).join('')+'</div>':'<div class="card"><div class="empty">Niets gepland in Smartschool 🎉</div></div>')
+    +(I.skip?'<details class="card" style="margin-top:12px"><summary class="sub" style="cursor:pointer;font-size:13px">'+I.skip+' andere items overgeslagen (lessen, activiteiten…)</summary><div class="sub" style="font-size:13px;margin-top:6px;line-height:1.5">'+I.skipped.map(esc).join('<br>')+(I.skip>I.skipped.length?'<br>…':'')+'<br><br>Staat hier een toets of taak tussen? Zeg het, dan leert LOCKED die herkennen.</div></details>':'')}
+$('ssWrap').addEventListener('click',e=>{const b=e.target.closest('[data-ss]');if(!b)return;const a=b.dataset.ss;
+  if(a==='link'){const u=ssClean($('ssIn').value);S.ssInfo={};
+    if(!SS_RE.test(u)){S.ssInfo.linkErr=u?'Dit is geen Smartschool-plannerlink. Hij moet zo beginnen: https://jouwschool.smartschool.be/planner/sync/ics/…':'Plak eerst je link.';renderSs();return}
+    S.ssUrl=u;S.ssAt=0;save();ssSync(true);renderSs();return}
+  if(a==='sync'){ssSync(true);return}
+  if(a==='unlink')armed(b,'Tik nogmaals: ontkoppelen',()=>{const fut=S.tasks.filter(t=>t.ss&&!t.done&&t.date>=today());
+    for(const t of fut)markDel('tasks:'+t.id);S.tasks=S.tasks.filter(t=>!fut.includes(t));
+    delete S.ssUrl;delete S.ssAt;delete S.ssInfo;S.ssSalt=String(uid());save();render();renderSettings();toast('Ontkoppeld'+(fut.length?' · '+fut.length+' komende items weggehaald':''))})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)ssSync()});
+setTimeout(()=>ssSync(),1500);
+
 /* ===== ⚙️ Instellingen: overzicht met groepen (Account, Meldingen, Workouts, Thema) ===== */
 let setGroup=null,accMsg='',accErr='',accBusy=false;
 function renderSettings(){
@@ -2775,6 +2874,8 @@ function renderSettings(){
   if(setGroup==='account')renderAccount();
   if(setGroup==='theme')renderTheme();
   if(setGroup==='updates')renderUpdates();
+  if(setGroup==='smartschool')renderSs();
+  $('setSsSub').textContent=S.ssUrl?'Gekoppeld'+(S.ssAt?' · bijgewerkt '+ssAgo(S.ssAt):''):'Toetsen en taken automatisch binnenhalen';
   $('setUpdSub').textContent='Laatste update: '+updDate(UPDATES[0].d);
   if(setGroup==='workouts'||setGroup==='notif')renderSchemas()}
 $('v-settings').addEventListener('click',e=>{
