@@ -2813,20 +2813,27 @@ function ssItem(e){const sum=icsTxt(e.SUMMARY),cat=icsTxt(e.CATEGORIES),desc=ics
     else t.due=st.time}
   return t}
 // Alles verwerken: nieuwe toevoegen, bestaande bijwerken (afgevinkt blijft afgevinkt), geschrapte toetsen weghalen
-function ssApply(txt){const from=ymd(addDays(new Date(),-14)),to=ymd(addDays(new Date(),180)),seen=new Set(),skipped=[];let toets=0,taak=0;
+const SS_DAYS=21; // alleen wat in de komende 3 weken valt
+function ssApply(txt){const from=ymd(addDays(new Date(),-14)),to=ymd(addDays(new Date(),SS_DAYS)),seen=new Set(),skipped=[];let toets=0,taak=0;
+  if(S.ssWin!==SS_DAYS){ // eenmalig: vroeger haalde LOCKED een half jaar binnen. Alles wat nog komt opnieuw, met verse sleutels.
+    const old=S.tasks.filter(x=>x.ss&&!x.done);for(const x of old)markDel('tasks:'+x.id);
+    S.tasks=S.tasks.filter(x=>!old.includes(x));S.ssSalt=String(uid());S.ssWin=SS_DAYS}
   for(const e of icsParse(txt)){const t=ssItem(e);if(!t)continue;
     if(t.skip){if(!t.date||(t.date>=today()&&t.date<=to))skipped.push(t.skip);continue}
-    if(t.date<from||t.date>to)continue;seen.add(t.id);if(t.kind==='toets')toets++;else taak++;
-    if(S.del&&S.del['tasks:'+t.id])continue; // zelf verwijderd: niet terugzetten
+    if(t.date<from)continue;
     const old=S.tasks.find(x=>x.id===t.id);
-    if(old){if(!old.done)Object.assign(old,t)}else S.tasks.push(Object.assign(t,{done:false}))}
+    if(t.date>to){if(old){seen.add(t.id);if(!old.done)Object.assign(old,t)}continue} // naar later verschoven: meeschuiven, niets nieuws
+    seen.add(t.id);if(t.kind==='toets')toets++;else taak++;
+    if(S.del&&S.del['tasks:'+t.id])continue; // zelf verwijderd: niet terugzetten
+    if(old){if(!old.done)Object.assign(old,t)}
+    else if(!S.tasks.some(x=>x.ss&&x.date===t.date&&x.title===t.title))S.tasks.push(Object.assign(t,{done:false}))}
   const gone=S.tasks.filter(x=>x.ss&&!x.done&&x.date>=today()&&!seen.has(x.id));
   for(const x of gone)markDel('tasks:'+x.id);
   if(gone.length)S.tasks=S.tasks.filter(x=>!gone.includes(x));
   return{toets,taak,gone:gone.length,skip:skipped.length,skipped:[...new Set(skipped)].slice(0,15)}}
 let ssBusy=false,ssTry=0;
 async function ssSync(force){if(!S.ssUrl||ssBusy)return;
-  if(!force&&(Date.now()-(S.ssAt||0)<30*60000||Date.now()-ssTry<5*60000))return;
+  if(!force&&S.ssWin===SS_DAYS&&(Date.now()-(S.ssAt||0)<30*60000||Date.now()-ssTry<5*60000))return;
   ssBusy=true;ssTry=Date.now();if(setGroup==='smartschool')renderSs();
   try{const r=await fetch(SB_URL+'/functions/v1/smartschool',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY},body:JSON.stringify({url:S.ssUrl})});
     const txt=await r.text();
@@ -2851,7 +2858,7 @@ function renderSs(){const el=$('ssWrap');if(!el)return;const I=S.ssInfo||{};
     +(S.ssAt?'<div class="sub" style="font-size:14px;margin-top:6px">📝 '+(I.toets||0)+' toets'+(I.toets===1?'':'en')+' en 📌 '+(I.taak||0)+' ta'+(I.taak===1?'ak':'ken')+' gevonden'+(I.gone?' · '+I.gone+' geschrapt':'')+'</div>':'')
     +(I.err&&(!S.ssAt||I.errAt>S.ssAt)?'<div class="frmsg err">⚠️ '+esc(I.err)+'</div>':'')
     +'<div class="btns" style="margin-top:10px"><button class="btn" data-ss="sync"'+(ssBusy?' disabled':'')+'>Nu bijwerken</button><button class="btn ghost" data-ss="unlink">Ontkoppelen</button></div>'
-    +'<div class="sub" style="font-size:12px;margin-top:8px;line-height:1.4">LOCKED werkt dit vanzelf bij als je de app opent (hoogstens om het halfuur). Wat je afvinkt blijft afgevinkt.</div></div>'
+    +'<div class="sub" style="font-size:12px;margin-top:8px;line-height:1.4">LOCKED haalt alles van de <b>komende 3 weken</b> binnen en werkt dit vanzelf bij als je de app opent (hoogstens om het halfuur). Wat je afvinkt blijft afgevinkt.</div></div>'
     +'<h2>Komt eraan uit Smartschool</h2>'+(up.length?'<div style="pointer-events:none">'+up.slice(0,12).map(t=>taskHTML(t,true)).join('')+'</div>':'<div class="card"><div class="empty">Niets gepland in Smartschool 🎉</div></div>')
     +(I.skip?'<details class="card" style="margin-top:12px"><summary class="sub" style="cursor:pointer;font-size:13px">'+I.skip+' andere items overgeslagen (lessen, activiteiten…)</summary><div class="sub" style="font-size:13px;margin-top:6px;line-height:1.5">'+I.skipped.map(esc).join('<br>')+(I.skip>I.skipped.length?'<br>…':'')+'<br><br>Staat hier een toets of taak tussen? Zeg het, dan leert LOCKED die herkennen.</div></details>':'')}
 $('ssWrap').addEventListener('click',e=>{const b=e.target.closest('[data-ss]');if(!b)return;const a=b.dataset.ss;
